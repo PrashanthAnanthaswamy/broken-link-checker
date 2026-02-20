@@ -1,0 +1,101 @@
+name: Broken Link Checker
+
+on:
+  schedule:
+    # Run daily at 6:00 AM UTC
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Path to sitemap XML or CSV file (relative to repo root)'
+        required: true
+        default: './inputs/sample_urls.csv'
+        type: string
+      source_type:
+        description: 'Source type'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - sitemap
+          - csv
+      take_screenshots:
+        description: 'Capture screenshots of broken links'
+        required: false
+        default: true
+        type: boolean
+      timeout:
+        description: 'HTTP timeout in seconds'
+        required: false
+        default: '30'
+        type: string
+      max_concurrent:
+        description: 'Max concurrent link checks'
+        required: false
+        default: '10'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check-links:
+    name: Run Broken Link Checker
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install Playwright browsers
+        run: playwright install --with-deps chromium
+
+      - name: Run broken link checker
+        run: |
+          SOURCE="${{ github.event.inputs.source || './inputs/sample_urls.csv' }}"
+          SOURCE_TYPE="${{ github.event.inputs.source_type || 'auto' }}"
+          TIMEOUT="${{ github.event.inputs.timeout || '30' }}"
+          MAX_CONCURRENT="${{ github.event.inputs.max_concurrent || '10' }}"
+
+          SCREENSHOT_FLAG=""
+          if [ "${{ github.event.inputs.take_screenshots }}" = "false" ]; then
+            SCREENSHOT_FLAG="--no-screenshots"
+          fi
+
+          python main.py \
+            --source "$SOURCE" \
+            --source-type "$SOURCE_TYPE" \
+            --timeout "$TIMEOUT" \
+            --max-concurrent "$MAX_CONCURRENT" \
+            --output-dir ./reports \
+            --screenshot-dir ./screenshots \
+            --verbose \
+            $SCREENSHOT_FLAG
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: broken-link-report-${{ github.run_number }}
+          path: reports/*.html
+          retention-days: 30
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: broken-link-screenshots-${{ github.run_number }}
+          path: screenshots/*.png
+          retention-days: 30
+          if-no-files-found: ignore

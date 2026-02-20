@@ -1,0 +1,4 @@
+url,page_name,category
+https://www.example.com,Example Home,homepage
+https://httpstat.us/200,HTTP 200 Test,test
+https://httpstat.us/404,HTTP 404 Test,test
